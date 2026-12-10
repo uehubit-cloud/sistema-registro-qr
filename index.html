@@ -34,10 +34,7 @@
       font-size: 23px;
     }
 
-    p {
-      line-height: 1.5;
-      color: #64748b;
-    }
+    p { line-height: 1.5; color: #64748b; }
 
     #reader {
       width: 100%;
@@ -56,13 +53,9 @@
       font-weight: bold;
     }
 
-    button.secundario {
-      background: #475569;
-    }
+    button.secundario { background: #475569; }
 
-    button:disabled {
-      opacity: .5;
-    }
+    button:disabled { opacity: .5; }
 
     #estado, #resultado {
       padding: 13px;
@@ -85,7 +78,6 @@
 </head>
 
 <body>
-
   <main class="contenedor">
     <h1>Escáner QR</h1>
     <p>
@@ -104,14 +96,19 @@
       Detener cámara
     </button>
 
-    <div id="estado">
-      Esperando para iniciar el escáner.
-    </div>
-
+    <div id="estado">Esperando para iniciar el escáner.</div>
     <div id="resultado"></div>
   </main>
 
   <script>
+    const ORIGENES_APPS_SCRIPT = [
+      "https://script.google.com",
+      /^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/
+    ];
+
+    const parametros = new URLSearchParams(window.location.search);
+    const origenAplicacion = parametros.get("parentOrigin");
+
     let lector = null;
     let escaneando = false;
     let codigoDetectado = false;
@@ -121,18 +118,28 @@
     const btnIniciar = document.getElementById("btnIniciar");
     const btnDetener = document.getElementById("btnDetener");
 
+    function origenPermitido(origen) {
+      return ORIGENES_APPS_SCRIPT.some(regla =>
+        typeof regla === "string"
+          ? origen === regla
+          : regla.test(origen)
+      );
+    }
+
     async function iniciarEscaner() {
       if (escaneando) return;
 
       try {
-        if (!window.isSecureContext) {
-          throw new Error("La página no se está ejecutando en HTTPS.");
+        if (!origenAplicacion || !origenPermitido(origenAplicacion)) {
+          throw new Error(
+            "No se reconoce el origen de la aplicación principal."
+          );
         }
 
-        if (!navigator.mediaDevices ||
-            !navigator.mediaDevices.getUserMedia) {
+        if (!window.isSecureContext ||
+            !navigator.mediaDevices?.getUserMedia) {
           throw new Error(
-            "El navegador no permite acceder a la cámara."
+            "No está disponible el acceso seguro a la cámara."
           );
         }
 
@@ -153,25 +160,43 @@
             if (codigoDetectado) return;
 
             codigoDetectado = true;
+            btnIniciar.disabled = true;
 
-            resultado.textContent =
-              "Código QR detectado: " + codigo;
+            estado.textContent = "Código detectado. Enviando a la aplicación...";
 
+            resultado.textContent = "QR leído correctamente.";
             resultado.style.display = "block";
-            estado.textContent =
-              "Lectura correcta. Cámara detenida.";
 
             await detenerEscaner();
+
+            if (!window.opener || window.opener.closed) {
+              estado.textContent =
+                "No se encontró la aplicación que abrió este escáner.";
+              btnIniciar.disabled = false;
+              return;
+            }
+
+            window.opener.postMessage(
+              {
+                type: "QR_SCANNED",
+                code: codigo.trim()
+              },
+              origenAplicacion
+            );
+
+            estado.textContent =
+              "Código enviado. Podés volver a la aplicación.";
+
+            // Cierra la pestaña del escáner, abierta por la aplicación.
+            setTimeout(() => window.close(), 1200);
           },
           function() {
-            // No mostrar errores por cada fotograma sin QR.
+            // Se ignoran los fotogramas donde todavía no hay un QR.
           }
         );
 
         escaneando = true;
-        estado.textContent =
-          "Cámara activa. Apuntá al código QR.";
-
+        estado.textContent = "Cámara activa. Apuntá al código QR.";
         btnIniciar.disabled = true;
         btnDetener.disabled = false;
 
@@ -203,6 +228,5 @@
       btnDetener.disabled = true;
     }
   </script>
-
 </body>
 </html>
