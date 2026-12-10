@@ -1,0 +1,208 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Escáner QR - Sistema de Registro</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      margin: 0;
+      padding: 18px;
+    }
+
+    .contenedor {
+      max-width: 500px;
+      margin: 20px auto;
+      padding: 22px;
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 3px 14px #0002;
+      text-align: center;
+    }
+
+    h1 {
+      color: #166534;
+      font-size: 23px;
+    }
+
+    p {
+      line-height: 1.5;
+      color: #64748b;
+    }
+
+    #reader {
+      width: 100%;
+      margin: 20px auto;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin: 7px 0;
+      border: 0;
+      border-radius: 8px;
+      background: #15803d;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    button.secundario {
+      background: #475569;
+    }
+
+    button:disabled {
+      opacity: .5;
+    }
+
+    #estado, #resultado {
+      padding: 13px;
+      margin-top: 14px;
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+
+    #estado {
+      background: #eff6ff;
+      color: #1e40af;
+    }
+
+    #resultado {
+      display: none;
+      background: #dcfce7;
+      color: #166534;
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="contenedor">
+    <h1>Escáner QR</h1>
+    <p>
+      Acercá el código QR a la cámara.
+      La lectura se realiza en tiempo real, sin tomar fotografías.
+    </p>
+
+    <div id="reader"></div>
+
+    <button id="btnIniciar" onclick="iniciarEscaner()">
+      Activar cámara
+    </button>
+
+    <button id="btnDetener" class="secundario"
+      onclick="detenerEscaner()" disabled>
+      Detener cámara
+    </button>
+
+    <div id="estado">
+      Esperando para iniciar el escáner.
+    </div>
+
+    <div id="resultado"></div>
+  </main>
+
+  <script>
+    let lector = null;
+    let escaneando = false;
+    let codigoDetectado = false;
+
+    const estado = document.getElementById("estado");
+    const resultado = document.getElementById("resultado");
+    const btnIniciar = document.getElementById("btnIniciar");
+    const btnDetener = document.getElementById("btnDetener");
+
+    async function iniciarEscaner() {
+      if (escaneando) return;
+
+      try {
+        if (!window.isSecureContext) {
+          throw new Error("La página no se está ejecutando en HTTPS.");
+        }
+
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            "El navegador no permite acceder a la cámara."
+          );
+        }
+
+        estado.textContent = "Solicitando acceso a la cámara...";
+        resultado.style.display = "none";
+        codigoDetectado = false;
+
+        lector = new Html5Qrcode("reader");
+
+        await lector.start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+            aspectRatio: 1
+          },
+          async function(codigo) {
+            if (codigoDetectado) return;
+
+            codigoDetectado = true;
+
+            resultado.textContent =
+              "Código QR detectado: " + codigo;
+
+            resultado.style.display = "block";
+            estado.textContent =
+              "Lectura correcta. Cámara detenida.";
+
+            await detenerEscaner();
+          },
+          function() {
+            // No mostrar errores por cada fotograma sin QR.
+          }
+        );
+
+        escaneando = true;
+        estado.textContent =
+          "Cámara activa. Apuntá al código QR.";
+
+        btnIniciar.disabled = true;
+        btnDetener.disabled = false;
+
+      } catch (error) {
+        console.error("Error de cámara:", error);
+
+        estado.textContent =
+          "No se pudo iniciar la cámara: " +
+          (error.name || "Error") + " - " +
+          (error.message || String(error));
+
+        btnIniciar.disabled = false;
+        btnDetener.disabled = true;
+      }
+    }
+
+    async function detenerEscaner() {
+      if (lector && escaneando) {
+        try {
+          await lector.stop();
+          await lector.clear();
+        } catch (error) {
+          console.warn("Error al detener cámara:", error);
+        }
+      }
+
+      escaneando = false;
+      btnIniciar.disabled = false;
+      btnDetener.disabled = true;
+    }
+  </script>
+
+</body>
+</html>
